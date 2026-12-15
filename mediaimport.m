@@ -13,6 +13,24 @@ int main(int argc, char *argv[]) {
         }
         const char *path = argv[1];
 
+        if (strcmp(path, "--clear") == 0) {
+            PHFetchResult *all = [PHAsset fetchAssetsWithOptions:nil];
+            NSUInteger n = all.count;
+            if (n == 0) { printf("EMPTY\n"); return 0; }
+            NSError *derr = nil;
+            BOOL dok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{
+                [PHAssetChangeRequest deleteAssets:all];
+            } error:&derr];
+            if (!dok) {
+                fprintf(stderr, "delete failed (auth=%ld): %s\n",
+                        (long)[PHPhotoLibrary authorizationStatus],
+                        derr.description.UTF8String ?: "unknown");
+                return 1;
+            }
+            printf("DELETED %lu\n", (unsigned long)n);
+            return 0;
+        }
+
         struct stat st;
         int sr = stat(path, &st);
         int se = errno;
