@@ -1,0 +1,18 @@
+name: build-mediaimport
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ldid
+      - run: |
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -fobjc-arc \
+            -framework Foundation -framework Photos \
+            -Wl,-sectcreate,__TEXT,__info_plist,Info.plist \
+            mediaimport.m -o mediaimport
+          ldid -Sent.plist mediaimport
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mediaimport
+          path: mediaimport
