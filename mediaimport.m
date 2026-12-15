@@ -31,6 +31,38 @@ int main(int argc, char *argv[]) {
             return 0;
         }
 
+        if (strcmp(path, "--purge") == 0) {
+            // Xoá vĩnh viễn các mục trong "Recently Deleted" (API ẩn, có thể không chạy trên iOS 16+)
+            PHFetchResult *cols = [PHAssetCollection
+                fetchAssetCollectionsWithType:PHAssetCollectionTypeSmartAlbum
+                                      subtype:(PHAssetCollectionSubtype)1000000201
+                                      options:nil];
+            NSMutableArray *items = [NSMutableArray array];
+            for (PHAssetCollection *col in cols) {
+                PHFetchResult *r = [PHAsset fetchAssetsInAssetCollection:col options:nil];
+                for (PHAsset *a in r) [items addObject:a];
+            }
+            if (items.count == 0) {
+                printf("TRASH_EMPTY_OR_LOCKED (albums=%lu)\n", (unsigned long)cols.count);
+                return 0;
+            }
+            SEL sel = NSSelectorFromString(@"expungeAssets:");
+            if (![PHAssetChangeRequest respondsToSelector:sel]) {
+                fprintf(stderr, "expungeAssets not available\n");
+                return 1;
+            }
+            NSError *perr = nil;
+            BOOL pok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{
+                [PHAssetChangeRequest performSelector:sel withObject:items];
+            } error:&perr];
+            if (!pok) {
+                fprintf(stderr, "purge failed: %s\n", perr.description.UTF8String ?: "unknown");
+                return 1;
+            }
+            printf("PURGED %lu\n", (unsigned long)items.count);
+            return 0;
+        }
+
         struct stat st;
         int sr = stat(path, &st);
         int se = errno;
