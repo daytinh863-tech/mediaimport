@@ -1,5 +1,9 @@
 #import <Foundation/Foundation.h>
 #import <Photos/Photos.h>
+#import <sys/stat.h>
+#import <fcntl.h>
+#import <unistd.h>
+#import <errno.h>
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
@@ -7,12 +11,26 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "usage: mediaimport <video>\n");
             return 2;
         }
-        NSURL *url = [NSURL fileURLWithPath:@(argv[1])];
-        if (![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
-            fprintf(stderr, "file not found\n");
+        const char *path = argv[1];
+
+        struct stat st;
+        int sr = stat(path, &st);
+        int se = errno;
+        int fd = (sr == 0) ? open(path, O_RDONLY) : -1;
+        int oe = errno;
+        if (fd >= 0) close(fd);
+        BOOL nsfm = [[NSFileManager defaultManager] fileExistsAtPath:@(path)];
+        char cwd[1024] = "?";
+        getcwd(cwd, sizeof cwd);
+
+        if (sr != 0 || fd < 0) {
+            fprintf(stderr, "file not readable: path=%s uid=%d cwd=%s stat=%d(%s) open=%s nsfm=%d\n",
+                    path, (int)getuid(), cwd, sr, sr ? strerror(se) : "ok",
+                    fd < 0 ? strerror(oe) : "ok", (int)nsfm);
             return 3;
         }
 
+        NSURL *url = [NSURL fileURLWithPath:@(path)];
         __block NSString *assetId = nil;
         NSError *error = nil;
         BOOL ok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{
